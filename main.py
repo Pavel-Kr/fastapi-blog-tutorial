@@ -7,13 +7,14 @@ from fastapi.exception_handlers import http_exception_handler, request_validatio
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import models
 from database import Base, engine, get_db
 from routers import posts, users
+from config import settings
 
 
 @asynccontextmanager
@@ -40,16 +41,28 @@ templates = Jinja2Templates(directory='templates')
 @app.get('/', include_in_schema=False, name='home')
 @app.get('/posts', include_in_schema=False, name='posts')
 async def home(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
+    count_result = await db.execute(select(func.count()).select_from(models.Post))
+    total = count_result.scalar() or 0
+
     result = await db.execute(
         select(models.Post)
             .options(selectinload(models.Post.author))
             .order_by(models.Post.date_posted.desc())
+            .limit(settings.posts_per_page),
     )
     posts = result.scalars().all()
+
+    has_more = len(posts) < total
+
     return templates.TemplateResponse(
         request,
         'home.html',
-        {'posts': posts, 'title': 'Home'},
+        {
+            'posts': posts,
+            'title': 'Home',
+            'limit': settings.posts_per_page,
+            'has_more': has_more,
+        },
     )
 
 
@@ -85,44 +98,59 @@ async def user_posts_page(
             detail='User not found',
         )
 
+    count_result = await db.execute(
+        select(func.count()).select_from(models.Post).where(models.Post.user_id == user.id)
+    )
+    total = count_result.scalar() or 0
+
     result = await db.execute(
         select(models.Post)
             .options(selectinload(models.Post.author))
             .where(models.Post.user_id == user_id)
             .order_by(models.Post.date_posted.desc())
+            .limit(settings.posts_per_page)
     )
     posts = result.scalars().all()
+
+    has_more = len(posts) < total
+
     return templates.TemplateResponse(
         request,
         'user_posts.html',
-        {'posts': posts, 'user': user, 'title': f"{user.username}'s Posts"},
+        {
+            'posts': posts,
+            'user': user,
+            'title': f"{user.username}'s Posts",
+            'limit': settings.posts_per_page,
+            'has_more': has_more
+        },
     )
 
 
-@app.get("/login", include_in_schema=False)
+@app.get('/login', include_in_schema=False)
 async def login_page(request: Request):
     return templates.TemplateResponse(
         request,
-        "login.html",
-        {"title": "Login"},
+        'login.html',
+        {'title': 'Login'},
     )
 
 
-@app.get("/register", include_in_schema=False)
+@app.get('/register', include_in_schema=False)
 async def register_page(request: Request):
     return templates.TemplateResponse(
         request,
-        "register.html",
-        {"title": "Register"},
+        'register.html',
+        {'title': 'Register'},
     )
 
 
-@app.get("/account", include_in_schema=False)
+@app.get('/account', include_in_schema=False)
 async def account_page(request: Request):
     return templates.TemplateResponse(
         request,
-        "account.html",
-        {"title": "Account"},
+        'account.html',
+        {'title': 'Account'},
     )
 
 
