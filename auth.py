@@ -1,5 +1,7 @@
 from typing import Annotated
 from datetime import datetime, timedelta, timezone
+import hashlib
+import secrets
 
 import jwt
 from pwdlib import PasswordHash
@@ -23,6 +25,14 @@ def hash_password(password: str) -> str:
 
 def verify_password(password: str, hash: str) -> bool:
     return password_hash.verify(password, hash)
+
+
+def generate_reset_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def hash_reset_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:
