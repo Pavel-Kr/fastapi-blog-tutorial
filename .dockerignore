@@ -1,0 +1,11 @@
+venv/
+__pycache__/
+*.db
+media/
+.env
+
+# DB population scripts and resources, used for development
+populate*
+
+.git/
+tests/
